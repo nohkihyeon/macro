@@ -121,8 +121,15 @@ function createApp(collector) {
   // GET /api/tracker?ids=kospi,kosdaq,005930 — 이동평균선(5·20·60일, 20주) 위치 · 돌파/이탈 · 주봉 꼬리
   app.get('/api/tracker', live, async (req, res) => {
     const ids = codes(req.query.ids).slice(0, 40);
-    if (!ids.length || !ids.every(id => /^[0-9A-Za-z-]{2,20}$/.test(id))) return fail(res, 422, '지표 id 또는 종목코드를 1~40개 입력하세요.');
+    if (!ids.length || !ids.every(id => /^(yf:[0-9A-Za-z.^=-]{1,15}|[0-9A-Za-z-]{2,20})$/.test(id))) return fail(res, 422, '지표 id 또는 종목코드를 1~40개 입력하세요.');
     res.json(await collector.tracker(ids));
+  });
+
+  // GET /api/tracker/search?q=coreweave — 해외 주식·ETF·코인 (Yahoo)
+  app.get('/api/tracker/search', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (!q || q.length > 30) return fail(res, 422, '검색어를 1~30자로 입력하세요.');
+    try { res.json(await collector.searchGlobal(q)); } catch (e) { fail(res, 503, '데이터 소스에 연결할 수 없습니다.'); }
   });
 
   // ── 달러 매수 타이밍 (DollarScope 이식) ────────────────────────────────────

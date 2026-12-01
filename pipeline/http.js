@@ -79,7 +79,7 @@ class HttpClient {
     if (h.consecutiveFailures >= this.threshold) h.openUntil = Date.now() + this.cooldown;
   }
 
-  async getJson(url, { params, headers } = {}) {
+  async _request(url, { params, headers, parse } = {}) {
     const full = params ? `${url}?${new URLSearchParams(params)}` : url;
     const name = new URL(full).hostname;
     const h = this.source(name);
@@ -98,7 +98,7 @@ class HttpClient {
           signal: AbortSignal.timeout(this.timeout),
         });
         if (!res.ok) throw new HttpError(res.status, full);
-        const data = JSON.parse(await res.text());
+        const data = parse(await res.text());
         this.recordSuccess(name);
         return data;
       } catch (e) {
@@ -113,6 +113,10 @@ class HttpClient {
       }
     }
   }
+
+  getJson(url, opts = {}) { return this._request(url, { ...opts, parse: JSON.parse }); }
+
+  getText(url, opts = {}) { return this._request(url, { ...opts, parse: text => text }); }
 
   snapshot() {
     return [...this.health.values()]

@@ -39,7 +39,8 @@ const THEME_LIMIT = 15;
 const SCORE_HISTORY_DAYS = 120;
 const WATCH_LIMIT = 60;
 const STOCK_CODE = /^(?=.*\d)[0-9A-Z]{6}$/;   // 숫자 6자리 + 신규 상장 영숫자 코드(0162Z0)
-const INTRADAY_IDS = I.INSTRUMENTS.filter(i => i.intraday).map(i => i.id);
+const YF_ID = /^yf:[0-9A-Za-z.^=-]{1,15}$/;   // 지표추적에서 직접 추가한 Yahoo 티커
+const INTRADAY_IDS =I.INSTRUMENTS.filter(i => i.intraday).map(i => i.id);
 
 const RANGE_DAYS = { '1d': 7, '1w': 7, '1m': 31, '3m': 92, '6m': 183, '1y': 366, '3y': 1096, '5y': 1827 };
 
@@ -62,6 +63,7 @@ const SOURCE_LABELS = {
   industries: '업종 등락', themes: '테마', vki: 'VKOSPI 선물', intraday: '분봉', stocks: '관심종목',
   hist: '히스토리', flows: '수급 히스토리', deposit: '신용잔고', vkospi: 'VKOSPI(KRX)', fxbank: '은행 고시 환율',
 };
+const OPTIONAL_BANNER_KEYS = new Set(['live:vki']);
 
 const LIVE_TOPICS = ['boards', 'treemap', 'movers', 'sectors', 'themes', 'insights', 'dollar'];
 
@@ -233,9 +235,13 @@ class Collector {
       'live:majors': [ttl, () => naver.majors(http)],
       'live:industries': [slow, () => naver.industries(http)],
       'live:themes': [Math.max(ttl, 120), () => naver.themes(http, THEME_LIMIT)],
-      'live:vki': [Math.max(ttl, 120), () => others.tvQuote(http, 'KRX:VKI1!')],
       'live:fxbank': [Math.max(ttl, 120), () => naver.fxBankRates(http, 'FX_USDKRW')],
     };
+    if (this.cache.value('series:vkospi')) {
+      this.failed.delete('live:vki');
+    } else {
+      jobs['live:vki'] = [Math.max(ttl, 120), () => others.tvQuote(http, 'KRX:VKI1!')];
+    }
     for (const m of MARKETS) {
       jobs[`live:integration:${m}`] = [ttl, () => naver.indexIntegration(http, m)];
       // 시총 순위에는 ETF 도 섞여 있어 넉넉히 받아 개별 종목만 남긴다
@@ -594,7 +600,7 @@ class Collector {
     const prevStocks = (this.state && this.state.stocks) || {};
     for (const code of this.watchCodes()) if (!stocks[code] && prevStocks[code]) stocks[code] = prevStocks[code];
 
-    const staleSources = [...new Set([...this.failed].map(k => SOURCE_LABELS[k.split(':')[1]] || k))].sort();
+    const staleSources = [...new Set([...this.failed].filter(k => !OPTIONAL_BANNER_KEYS.has(k)).map(k => SOURCE_LABELS[k.split(':')[1]] || k))].sort();
     return {
       meta: {
         generated_at: H.kstIso(now), session, stale_sources: staleSources,
@@ -727,6 +733,13 @@ class Collector {
       const rows = A.asofJoin(live(a, quotes[spec.a]), live(b, quotes[spec.b]), (x, y) => round(x - y, 4));
       return { id, name: spec.name, kind: 'line', unit: '%p', rows: cut(rows), source: 'calc', stale: false };
     }
+    if (YF_ID.test(id)) {
+      const ticker = id.slice(3).toUpperCase();
+      const result = await this.cache.get(`yahoo:${id}`, 900,
+        () => others.yahooSeries(this.http, ticker, H.addDays(today, -800)), { persist: true, swr: true });
+      const v = result.value;
+      return { id, name: v.name, kind: 'candle', unit: v.currency === 'USD' ? 'usd' : 'raw', rows: cut(v.rows), source: 'yahoo', stale: !!result.error };
+    }
     if (I.YAHOO_EXTRA[id]) {
       const spec = I.YAHOO_EXTRA[id];
       const result = await this.cache.get(`yahoo:${id}`, 900,
@@ -743,19 +756,45 @@ class Collector {
     };
   }
 
-  // 지표추적: 지표 id · 종목코드별 이동평균선 위치 · 20주선 · 이번 주 주봉 모양
+  // 수급 주체 rows (억원, 오래된 순): 코스피·코스닥은 시장 전체, 종목은 종목별 투자자 동향. 그 밖의 지표는 없음
+  async _trackerFlows(id) {
+    if (id === 'kospi' || id === 'kosdaq') return this._flowsWithToday(id.toUpperCase()).slice(-60);
+    if (STOCK_CODE.test(id)) {
+      const ttl = H.krxSession() === 'open' ? 120 : 900;
+      const r = await this.cache.get(`stocktrend:${id}`, ttl, () => naver.stockInvestorTrend(this.http, id, 60), { swr: true });
+      return r.value;
+    }
+    return null;
+  }
+
+  // 지표추적: 지표 id · 종목코드별 이동평균선 위치 · 20주선 · 주봉 모양 · 매물대 · 수급 · 매물 소화 판독
+  // id: 지표 id | 종목코드 | yf:티커 (Yahoo 임의 티커)
   async tracker(ids) {
     const items = new Array(ids.length);
+    const today = H.kstDate();
+    const open = H.krxSession() === 'open';
     await runLimited(ids.map((id, i) => async () => {
       try {
         const h = await this.history(id, '1y');
-        const t = tracker.analyze(h.rows);
+        const krx = STOCK_CODE.test(id) || ['kospi', 'kosdaq', 'kpi200', 'k200fut'].includes(id);
+        const last = h.rows[h.rows.length - 1];
+        let flows = null;
+        try { flows = await this._trackerFlows(id); } catch (_) { /* 수급은 없어도 나머지는 보여 준다 */ }
+        const t = tracker.analyze(h.rows, {
+          flows, rate: h.unit === 'pct', partial: krx && open && last && last.date === today,
+        });
         items[i] = t ? { id, name: h.name, unit: h.unit, kind: h.kind, stale: !!h.stale, ...t } : { id, name: h.name, error: '히스토리 부족' };
       } catch (e) {
-        items[i] = { id, error: e.status === 404 ? '지원하지 않는 지표' : '데이터 소스 연결 실패' };
+        items[i] = { id, error: e.status === 404 ? '지원하지 않는 지표' : id.startsWith('yf:') ? '티커를 찾을 수 없어요' : '데이터 소스 연결 실패' };
       }
     }), 4);
     return { generated_at: H.kstIso(new Date()), items };
+  }
+
+  // 해외 주식·ETF·코인 검색 (Yahoo) — 지표추적에 yf:티커 로 추가한다
+  async searchGlobal(query) {
+    const r = await this.cache.get(`yahoosearch:${query.toLowerCase()}`, 3600, () => others.yahooSearch(this.http, query), { swr: true });
+    return r.value;
   }
 
   // 5년 범위의 시장지표는 기본 히스토리(1.2년)보다 깊게 한 번 더 받아 12시간 보관

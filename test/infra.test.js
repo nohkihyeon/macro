@@ -5,8 +5,9 @@ const os = require('os');
 const path = require('path');
 const { Cache } = require('../pipeline/cache');
 const { HttpClient, HttpError, SourceUnavailable } = require('../pipeline/http');
+const { Collector } = require('../pipeline/collector');
 const H = require('../pipeline/market-hours');
-const { response } = require('./helpers');
+const { fixtureFetch, response } = require('./helpers');
 
 // ── 캐시 ──────────────────────────────────────────────────────────────────────
 test('cache: TTL 안에서는 다시 받지 않는다', async () => {
@@ -114,4 +115,17 @@ test('market-hours: 갱신 주기와 거래일 계산', () => {
   assert.equal(H.lastTradingDay('2026-10-31'), '2026-10-30');
   assert.equal(H.lastTradingDay('2026-10-09'), '2026-10-08');
   assert.equal(H.kstIso(at('2026-10-30T13:35:26Z')), '2026-10-30T22:35:26+09:00');
+});
+
+test('collector: live:vki 실패 시 health/위젯은 stale 이지만 전역 배너(stale_sources)는 가리지 않는다', async () => {
+  const fetch = fixtureFetch(url => {
+    if (url.includes('scanner.tradingview.com')) return response(429, '');
+    if (url.includes('www.tradingview.com')) return response(500, '');
+    return null;
+  });
+  const collector = new Collector(new HttpClient({ fetch, retries: 0 }), new Cache());
+  await collector.refreshLive();
+  assert.ok(collector.health().failed.includes('live:vki'));
+  assert.equal(collector.state.quotes.vkospi.stale, true);
+  assert.equal(collector.state.meta.stale_sources.includes('VKOSPI 선물'), false);
 });

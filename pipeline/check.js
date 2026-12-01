@@ -100,7 +100,8 @@ async function run() {
 
   await check('보조 소스', 'TradingView V-KOSPI 선물', async () => {
     const q = await others.tvQuote(http, 'KRX:VKI1!');
-    return `${q.price} (${q.change_percent >= 0 ? '+' : ''}${q.change_percent.toFixed(2)}%, ${q.delayed}분 지연)`;
+    const chg = q.change_percent != null ? `${q.change_percent >= 0 ? '+' : ''}${q.change_percent.toFixed(2)}%, ` : '';
+    return `${q.price} (${chg}${q.delayed}분 지연)`;
   }, { optional: true });
   await check('보조 소스', 'Yahoo (히스토리 대체용)', async () => `${(await others.yahooDaily(http, '^KS11', H.addDays(today, -10))).length}일`, { optional: true });
   if (config.krxApiKey) {

@@ -61,10 +61,10 @@ test('수집기 → API 통합', async t => {
     assert.ok(kospi.rows.length > 15);
     const flow = await (await fetch(`${base}/api/history/flow-foreign?range=1m`)).json();
     assert.equal(flow.kind, 'bars');
-    const stock = await (await fetch(`${base}/api/history/005930?range=1m`)).json();
+    const stock = await (await fetch(`${base}/api/history/005930?range=1y`)).json();
     assert.equal(stock.kind, 'candle');
     assert.ok(stock.rows[0].open != null);
-    const spread = await (await fetch(`${base}/api/history/kr-term?range=1m`)).json();
+    const spread = await (await fetch(`${base}/api/history/kr-term?range=1y`)).json();
     assert.ok(spread.rows.length > 0);
     assert.equal((await fetch(`${base}/api/history/nope`)).status, 404);
   });
@@ -90,7 +90,7 @@ test('수집기 → API 통합', async t => {
     const q = await (await fetch(`${base}/api/quotes?ids=kospi,sp500,nasdaq`)).json();
     assert.equal(q.kospi.source, 'live');
     assert.equal(q.sp500.source, 'live');
-    const s = await (await fetch(`${base}/api/series/usdkrw?range=1m`)).json();
+    const s = await (await fetch(`${base}/api/series/usdkrw?range=1y`)).json();
     assert.equal(s.source, 'live');
     assert.equal(s.values.length, s.dates.length);
     const tm = await (await fetch(`${base}/api/treemap?market=kospi`)).json();

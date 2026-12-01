@@ -266,84 +266,398 @@ function TrackerBriefPanel({ colors }) {
 }
 
 // ─── 이평선 + 기준선 차트 ─────────────────────────────────────────────────────
-const TRK_RANGES = [['1m', '1달', 22], ['3m', '3달', 66], ['6m', '6달', 130]];
-const TRK_LINE_COLORS = ['#3B6EF5', '#E5484D', '#F5A623', '#2A9D6E', '#7A5AE0'];
-function TrackerChartPanel({ compact, themeKey, colors }) {
+const TRK_DAILY_RANGES = [['1m', '1달', 22], ['3m', '3달', 66], ['6m', '6달', 130], ['1y', '1년', 260]];
+const TRK_WEEKLY_RANGES = [['6m', '6달', 26], ['1y', '1년', 52], ['all', '전체', 80]];
+const TRK_MA_DAY = [
+  { key: 'ma5', label: '5일', color: '#F59E0B', width: 1.35, dash: null },
+  { key: 'ma20', label: '20일', color: '#E5484D', width: 2.0, dash: null },
+  { key: 'ma60', label: '60일', color: '#10B981', width: 1.5, dash: null },
+  { key: 'ma120', label: '120일', color: '#64748B', width: 1.35, dash: null },
+  { key: 'ma20w', label: '20주', color: '#8B5CF6', width: 1.7, dash: '5 3' },
+];
+const TRK_MA_WEEK = [
+  { key: 'ma20w', label: '20주', color: '#8B5CF6', width: 2.0, dash: null },
+  { key: 'ma60w', label: '60주', color: '#10B981', width: 1.6, dash: null },
+];
+const TRK_LVL_COLOR = { support: '#16A34A', resistance: '#E5484D', pivot: '#64748B' };
+
+function trkMaPath(view, key, x, y) {
+  let d = '';
+  let pen = false;
+  for (let i = 0; i < view.length; i++) {
+    const v = view[i][key];
+    if (v == null || !Number.isFinite(v)) { pen = false; continue; }
+    d += `${pen ? 'L' : 'M'} ${x(i).toFixed(1)} ${y(v).toFixed(1)} `;
+    pen = true;
+  }
+  return d;
+}
+
+function trkFmtAxisDate(d, long) {
+  if (!d) return '';
+  return long ? d.slice(2, 7).replace('-', '.') : d.slice(5).replace('-', '.');
+}
+
+function TrackerSvgChart({ id, view, levels, vp, effMode, activeMas, dec, height, tf, range, colors, hoverIdx, onHover }) {
+  const [wrapRef, W] = useWidth();
+  const n = view.length;
+  const PAD = { t: 16, b: 26, l: 10, r: 76 };
+
+  const layout = tMemo(() => {
+    const prices = [];
+    for (const r of view) {
+      if (effMode === 'candle' && r.low != null && r.high != null) {
+        prices.push(r.low, r.high);
+      } else if (r.close != null) {
+        prices.push(r.close);
+      }
+      for (const m of activeMas) {
+        const v = r[m.key];
+        if (v != null && Number.isFinite(v)) prices.push(v);
+      }
+    }
+    const lo = Math.min(...prices), hi = Math.max(...prices);
+    const baseSpan = (hi - lo) || Math.abs(hi) * 0.02 || 1;
+    const shown = levels.filter(l => l.price >= lo - baseSpan * 0.45 && l.price <= hi + baseSpan * 0.45);
+    const hidden = levels.filter(l => !shown.includes(l));
+    let yLo = lo, yHi = hi;
+    for (const l of shown) { yLo = Math.min(yLo, l.price); yHi = Math.max(yHi, l.price); }
+    const pad = (yHi - yLo || baseSpan) * 0.08;
+    yLo -= pad; yHi += pad;
+    return { yLo, yHi, ySpan: (yHi - yLo) || 1, shown, hidden };
+  }, [view, levels, effMode, activeMas]);
+
+  const plotW = Math.max(10, W - PAD.l - PAD.r);
+  const plotH = Math.max(10, height - PAD.t - PAD.b);
+  const plotRight = W - PAD.r;
+  const plotBottom = height - PAD.b;
+  const x = i => PAD.l + (effMode === 'candle' ? ((i + 0.5) / n) * plotW : (i / (n - 1)) * plotW);
+  const y = v => PAD.t + (1 - (v - layout.yLo) / layout.ySpan) * plotH;
+
+  const pickIdx = clientX => {
+    if (!wrapRef.current || W <= PAD.l + PAD.r) return;
+    const rect = wrapRef.current.getBoundingClientRect();
+    const rx = clientX - rect.left - PAD.l;
+    const raw = effMode === 'candle' ? Math.floor((rx / plotW) * n) : Math.round((rx / plotW) * (n - 1));
+    onHover(Math.max(0, Math.min(n - 1, raw)));
+  };
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => layout.yLo + layout.ySpan * f);
+  const longDate = tf === 'week' || range === '1y';
+  const xTickCount = Math.min(6, n);
+  const xIdxs = Array.from({ length: xTickCount }, (_, k) => Math.round((k / Math.max(1, xTickCount - 1)) * (n - 1)));
+  const last = view[n - 1], prev = view[n - 2] || last;
+  const lastColor = last.close >= prev.close ? colors.up : colors.down;
+  const lastY = Math.max(PAD.t + 9, Math.min(plotBottom - 9, y(last.close)));
+  const gid = `trk-area-${String(id).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  // 왼쪽 기준선 라벨 겹침 방지
+  const levelBadges = [];
+  if (W > 0 && layout.shown.length) {
+    const sorted = layout.shown.map(l => ({ l, rawY: y(l.price) })).sort((a, b) => a.rawY - b.rawY);
+    for (let i = 0; i < sorted.length; i++) {
+      let py = Math.max(PAD.t + 10, Math.min(plotBottom - 10, sorted[i].rawY));
+      if (i > 0 && py - levelBadges[i - 1].pillY < 18) py = levelBadges[i - 1].pillY + 18;
+      levelBadges.push({ ...sorted[i], pillY: py });
+    }
+    for (let i = levelBadges.length - 1; i >= 0; i--) {
+      const maxY = i === levelBadges.length - 1 ? plotBottom - 10 : levelBadges[i + 1].pillY - 18;
+      if (levelBadges[i].pillY > maxY) levelBadges[i].pillY = Math.max(PAD.t + 10, maxY);
+    }
+  }
+
+  const cw = Math.max(2, Math.min(11, (plotW / n) * 0.64));
+  const maxVpW = Math.min(96, plotW * 0.16);
+  const hv = hoverIdx != null ? view[hoverIdx] : null;
+  const hvY = hv ? Math.max(PAD.t + 9, Math.min(plotBottom - 9, y(hv.close))) : 0;
+
+  return (
+    <div ref={wrapRef} className="trk-svg-wrap" style={{ height }}
+         onMouseMove={e => pickIdx(e.clientX)} onMouseLeave={() => onHover(null)}
+         onTouchMove={e => e.touches[0] && pickIdx(e.touches[0].clientX)} onTouchEnd={() => onHover(null)}>
+      {W > 0 && (
+        <svg width={W} height={height} style={{ display: 'block' }}>
+          <defs>
+            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--text)" stopOpacity="0.1" />
+              <stop offset="100%" stopColor="var(--text)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          {/* 가로 그리드 + 우측 Y축 눈금 */}
+          {ticks.map((tv, i) => (
+            <g key={i}>
+              <line x1={PAD.l} x2={plotRight} y1={y(tv)} y2={y(tv)} stroke="var(--line)" strokeDasharray="3 3" />
+              <text x={plotRight + 6} y={y(tv) + 3.5} fontSize="10.5" fill="var(--text-3)">{fmtNum(tv, dec)}</text>
+            </g>
+          ))}
+
+          {/* 우측 매물대 히스토그램 (차트 배경을 가리지 않게 오른쪽 16%에만 배치) */}
+          {vp && vp.bins.map((b, i) => {
+            if (b.hi < layout.yLo || b.lo > layout.yHi) return null;
+            const yTop = Math.max(PAD.t, y(b.hi)), yBot = Math.min(plotBottom, y(b.lo));
+            const bh = Math.max(1.5, yBot - yTop - 1);
+            const bw = Math.max(2, b.share * maxVpW);
+            const isPoc = b === vp.poc;
+            return (
+              <g key={i}>
+                <rect x={plotRight - bw} y={yTop} width={bw} height={bh} rx="1.5"
+                      fill={isPoc ? '#7A5AE0' : 'var(--text-3)'}
+                      opacity={isPoc ? 0.28 : 0.09 + 0.13 * b.share} />
+                {isPoc && (() => {
+                  const midY = y((b.lo + b.hi) / 2);
+                  return (
+                    <>
+                      <line x1={PAD.l} x2={plotRight} y1={midY} y2={midY} stroke="#7A5AE0" strokeOpacity="0.45" strokeDasharray="2 3" />
+                      {midY >= PAD.t + 12 && midY <= plotBottom - 6 && (
+                        <text x={plotRight - 4} y={midY - 4} textAnchor="end" fontSize="10" fontWeight="700" fill="#7A5AE0">
+                          매물대 최다 · {b.pct}%
+                        </text>
+                      )}
+                    </>
+                  );
+                })()}
+              </g>
+            );
+          })}
+
+          {/* 사용자 지지·저항 기준선 */}
+          {levelBadges.map(({ l, rawY, pillY }) => {
+            const c = TRK_LVL_COLOR[l.type] || '#64748B';
+            const note = l.note ? ` · ${l.note.slice(0, 14)}${l.note.length > 14 ? '…' : ''}` : '';
+            const txt = `${LEVEL_TYPES[l.type]} ${fmtNum(l.price, dec)}${note}`;
+            const pw = Math.min(plotW * 0.72, txt.length * 6.4 + 14);
+            return (
+              <g key={l.id}>
+                <line x1={PAD.l} x2={plotRight} y1={rawY} y2={rawY} stroke={c} strokeWidth="1.2" strokeDasharray="4 3" opacity="0.85" />
+                <rect x={PAD.l + 2} y={pillY - 9} width={pw} height="17" rx="4" fill={c} opacity="0.92" />
+                <text x={PAD.l + 7} y={pillY + 3} fontSize="10" fontWeight="700" fill="#fff">{txt}</text>
+              </g>
+            );
+          })}
+
+          {/* 호버 컬럼 하이라이트 */}
+          {hv && (
+            <rect x={x(hoverIdx) - Math.max(cw, 6) / 2} y={PAD.t} width={Math.max(cw, 6)} height={plotH} fill="var(--text)" opacity="0.05" />
+          )}
+
+          {/* 가격: OHLC 캔들 또는 대비감 있는 종가 라인 */}
+          {effMode === 'candle' ? view.map((r, i) => {
+            const cx = x(i);
+            const up = r.close >= r.open;
+            const c = up ? colors.up : colors.down;
+            const yTop = y(Math.max(r.open, r.close));
+            const yBot = y(Math.min(r.open, r.close));
+            const bh = Math.max(1.2, yBot - yTop);
+            return (
+              <g key={r.date} opacity={hoverIdx == null || hoverIdx === i ? 1 : 0.72}>
+                <line x1={cx} x2={cx} y1={y(r.high)} y2={y(r.low)} stroke={c} strokeWidth="1.1" />
+                <rect x={cx - cw / 2} y={yTop} width={cw} height={bh} rx="0.8" fill={c} />
+              </g>
+            );
+          }) : (() => {
+            const lp = trkMaPath(view, 'close', x, y);
+            return (
+              <>
+                <path d={`${lp} L ${x(n - 1).toFixed(1)} ${plotBottom} L ${x(0).toFixed(1)} ${plotBottom} Z`} fill={`url(#${gid})`} />
+                <path d={lp} fill="none" stroke="var(--text)" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round" />
+              </>
+            );
+          })()}
+
+          {/* 활성화된 이동평균선 */}
+          {activeMas.map(m => {
+            const d = trkMaPath(view, m.key, x, y);
+            return d ? (
+              <path key={m.key} d={d} fill="none" stroke={m.color} strokeWidth={m.width}
+                    strokeDasharray={m.dash || undefined} strokeLinejoin="round" strokeLinecap="round" />
+            ) : null;
+          })}
+
+          {/* 현재가 기준선 + 우측 축 가격 배지 */}
+          <line x1={PAD.l} x2={plotRight} y1={y(last.close)} y2={y(last.close)} stroke={lastColor} strokeWidth="1" strokeDasharray="2 2" opacity="0.55" />
+          <rect x={plotRight + 4} y={lastY - 9} width={PAD.r - 8} height="18" rx="4" fill={lastColor} />
+          <text x={plotRight + PAD.r / 2} y={lastY + 3.5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#fff">
+            {fmtNum(last.close, dec)}
+          </text>
+
+          {/* 하단 X축 날짜 눈금 */}
+          {xIdxs.map((idx, k) => (
+            <text key={k} x={x(idx)} y={height - 7}
+                  textAnchor={k === 0 ? 'start' : k === xIdxs.length - 1 ? 'end' : 'middle'}
+                  fontSize="10.5" fill="var(--text-3)">
+              {trkFmtAxisDate(view[idx].date, longDate)}
+            </text>
+          ))}
+
+          {/* 크로스헤어 + 우측/하단 포인터 배지 */}
+          {hv && (
+            <g pointerEvents="none">
+              <line x1={x(hoverIdx)} x2={x(hoverIdx)} y1={PAD.t} y2={plotBottom} stroke="var(--text-3)" strokeDasharray="3 3" opacity="0.7" />
+              <line x1={PAD.l} x2={plotRight} y1={y(hv.close)} y2={y(hv.close)} stroke="var(--text-3)" strokeDasharray="3 3" opacity="0.5" />
+              {effMode === 'line' && (
+                <circle cx={x(hoverIdx)} cy={y(hv.close)} r="4" fill="var(--text)" stroke="var(--card)" strokeWidth="2" />
+              )}
+              <rect x={plotRight + 4} y={hvY - 9} width={PAD.r - 8} height="18" rx="4" fill="var(--text)" />
+              <text x={plotRight + PAD.r / 2} y={hvY + 3.5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--card)">
+                {fmtNum(hv.close, dec)}
+              </text>
+              {(() => {
+                const bx = Math.max(PAD.l + 32, Math.min(plotRight - 32, x(hoverIdx)));
+                return (
+                  <g>
+                    <rect x={bx - 32} y={plotBottom + 3} width="64" height="17" rx="4" fill="var(--text)" />
+                    <text x={bx} y={plotBottom + 14.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="var(--card)">
+                      {hv.date.slice(2).replace(/-/g, '.')}
+                    </text>
+                  </g>
+                );
+              })()}
+            </g>
+          )}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function TrackerChartPanel({ compact, colors }) {
   const { tr, sample, res, byId } = useTrackerData();
+  const [tf, setTf] = tState('day');
   const [range, setRange] = tState('3m');
+  const [chartMode, setChartMode] = tState('candle');
   const [showVp, setShowVp] = tState(true);
+  const [maOn, setMaOn] = tState({ ma5: true, ma20: true, ma60: true, ma120: false, ma20w: true, ma60w: true });
+  const [hoverIdx, setHoverIdx] = tState(null);
+
   const id = tr.items.some(i => i.id === tr.selected) ? tr.selected : tr.items[0] && tr.items[0].id;
-  const item = tr.items.find(i => i.id === id);
   const row = byId[id];
-  const prof = row && row.profile ? row.profile[range] : null;   // 거래량 없는 지표(지수·환율)는 null
-  const height = compact ? 300 : 360;
+  const height = compact ? 330 : 410;
   const levels = tMemo(() => tr.levels.filter(l => l.target === id), [tr.levels, id]);
+
+  tEffect(() => { setHoverIdx(null); }, [id, tf, range]);
+
+  const canWeekly = !!(row && row.weekly_series && row.weekly_series.length >= 2);
+  const effTf = tf === 'week' && canWeekly ? 'week' : 'day';
+  const rangeList = effTf === 'week' ? TRK_WEEKLY_RANGES : TRK_DAILY_RANGES;
+  const effRange = rangeList.some(r => r[0] === range) ? range : (effTf === 'week' ? 'all' : '3m');
+  const hasOhlc = effTf === 'week' ? canWeekly : !!(row && row.ohlc);
+  const effMode = chartMode === 'candle' && hasOhlc ? 'candle' : 'line';
+
   const view = tMemo(() => {
-    if (!row || !row.series) return null;
-    const n = TRK_RANGES.find(r => r[0] === range)[2];
-    return row.series.slice(-n);
-  }, [row, range]);
+    const src = effTf === 'week' ? (row && row.weekly_series) : (row && row.series);
+    if (!src || !src.length) return null;
+    const count = (rangeList.find(r => r[0] === effRange) || rangeList[1])[2];
+    return src.slice(-count);
+  }, [row, effTf, effRange]);
+
+  const prof = effTf === 'day' && row && row.profile ? (row.profile[effRange] || (effRange === '1y' ? row.profile['6m'] : null)) : null;
+  const vp = showVp && prof ? prof : null;
+  const maDefs = effTf === 'week' ? TRK_MA_WEEK : TRK_MA_DAY;
+  const activeMas = tMemo(() => maDefs.filter(m => maOn[m.key]), [maDefs, maOn]);
+
+  const switchTf = nextTf => {
+    setTf(nextTf);
+    const list = nextTf === 'week' ? TRK_WEEKLY_RANGES : TRK_DAILY_RANGES;
+    if (!list.some(r => r[0] === range)) setRange(nextTf === 'week' ? 'all' : '3m');
+  };
+  const toggleMa = key => setMaOn(prev => ({ ...prev, [key]: !prev[key] }));
+
   if (sample) return <TrkNeedServer height={height} />;
   const dec = trDec(id || '');
-  const t = apexTheme(colors);
+  const isRate = trIsRate(row);
+
   const tools = (
     <div className="dl-chart-tools trk-tools">
       <select className="trk-select" value={id || ''} onChange={e => TrackerStore.set(s => ({ ...s, selected: e.target.value }))}>
         {tr.items.map(i => <option key={i.id} value={i.id}>{trName(i, byId[i.id])}</option>)}
       </select>
-      <div className="mini-seg">{TRK_RANGES.map(([k, label]) => <button key={k} className={range === k ? 'active' : ''} onClick={() => setRange(k)}>{label}</button>)}</div>
+      <div className="mini-seg">
+        <button className={effTf === 'day' ? 'active' : ''} onClick={() => switchTf('day')}>일봉</button>
+        <button className={effTf === 'week' ? 'active' : ''} disabled={!canWeekly} onClick={() => switchTf('week')}>주봉</button>
+      </div>
+      <div className="mini-seg">
+        {rangeList.map(([k, label]) => (
+          <button key={k} className={effRange === k ? 'active' : ''} onClick={() => setRange(k)}>{label}</button>
+        ))}
+      </div>
+      <div className="mini-seg">
+        <button className={effMode === 'candle' ? 'active' : ''} disabled={!hasOhlc}
+          title={hasOhlc ? '시가·고가·저가·종가 캔들' : 'OHLC 데이터가 없는 지표는 라인만 지원해요'}
+          onClick={() => setChartMode('candle')}>캔들</button>
+        <button className={effMode === 'line' ? 'active' : ''} onClick={() => setChartMode('line')}>라인</button>
+      </div>
       <div className="mini-seg">
         <button className={showVp && prof ? 'active' : ''} disabled={!prof} onClick={() => setShowVp(v => !v)}
-          title={prof ? '가격대별 거래량이 쌓인 구간 (진할수록 많이 거래됨)' : '거래량이 없는 지표라 매물대를 만들 수 없어요'}>매물대</button>
+          title={prof ? '우측 가격대별 거래량 분포' : '일봉 거래량이 있는 종목·지수에서만 표시돼요'}>매물대</button>
       </div>
-      <span className="dl-legend">
-        {['종가', '5일', '20일', '60일', '20주'].map((l, i) => <React.Fragment key={l}><i style={{ background: TRK_LINE_COLORS[i] }}></i>{l} </React.Fragment>)}
-      </span>
     </div>
   );
-  if (!view || view.length < 2) return <div>{tools}{res.loading ? <ChartLoading height={height - 40} /> : <ChartEmpty height={height - 40} text={row && row.error ? row.error : '데이터 없음'} />}</div>;
-  const vals = view.map(r => r.close);
-  const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.6 || Math.abs(hi) * 0.05;
-  // 화면 범위에서 너무 먼 기준선은 그리지 않는다 (축이 눌려 차트가 안 보이는 것 방지)
-  const shown = levels.filter(l => l.price >= lo - pad && l.price <= hi + pad);
-  const levelColor = l => (l.type === 'support' ? '#2A9D6E' : l.type === 'resistance' ? '#E5484D' : '#8B95A1');
-  // 매물대: 가격대별 띠. 거래량이 많은 구간일수록 진하게, 최대 거래 구간(POC)은 라벨로 표시
-  const vp = showVp && prof ? prof : null;
-  const vpBands = vp ? vp.bins.filter(b => b.share >= 0.08).map(b => ({
-    y: b.lo, y2: b.hi, borderColor: 'transparent', fillColor: '#7A5AE0', opacity: 0.06 + 0.3 * b.share,
-    ...(b === vp.poc ? { label: { text: `매물대 최다 ${fmtNum(b.lo, dec)}~${fmtNum(b.hi, dec)} (${b.pct}%)`, position: 'right', textAnchor: 'end', style: { color: '#fff', background: '#7A5AE0', fontSize: '10px' } } } : {}),
-  })) : [];
-  // 띠가 축 밖으로 잘리지 않게 축 범위를 매물대까지 넓힌다
-  const axisMin = vp ? Math.min(lo, vp.bins[0].lo) : undefined;
-  const axisMax = vp ? Math.max(hi, vp.bins[vp.bins.length - 1].hi) : undefined;
+
+  if (!view || view.length < 2) {
+    return <div>{tools}{res.loading ? <ChartLoading height={height} /> : <ChartEmpty height={height} text={row && row.error ? row.error : '데이터 없음'} />}</div>;
+  }
+
+  const activeIdx = hoverIdx != null && hoverIdx < view.length ? hoverIdx : view.length - 1;
+  const bar = view[activeIdx];
+  const prevBar = view[Math.max(0, activeIdx - 1)];
+  const chgDiff = bar && prevBar && activeIdx > 0 ? bar.close - prevBar.close : null;
+  const chgPct = chgDiff != null && prevBar.close ? (chgDiff / Math.abs(prevBar.close)) * 100 : null;
+  const up = chgDiff != null ? chgDiff >= 0 : true;
+
+  // 범위 밖 기준선 요약 (배지 툴팁용)
+  const priceVals = view.flatMap(r => (effMode === 'candle' && r.low != null && r.high != null ? [r.low, r.high] : [r.close]));
+  const pLo = Math.min(...priceVals), pHi = Math.max(...priceVals), pPad = (pHi - pLo || Math.abs(pHi) * 0.02 || 1) * 0.45;
+  const hiddenLevels = levels.filter(l => l.price < pLo - pPad || l.price > pHi + pPad);
+
   return (
     <div>
       {tools}
-      <ApexBase height={height - 40} deps={[view, levels, id, vp]} rebuildKey={themeKey} build={() => ({
-        series: [
-          { name: trName(item, row), data: vals },
-          { name: '5일선', data: view.map(r => r.ma5) },
-          { name: '20일선', data: view.map(r => r.ma20) },
-          { name: '60일선', data: view.map(r => r.ma60) },
-          { name: '20주선', data: view.map(r => r.ma20w) },
-        ],
-        chart: { height: '100%', type: 'line', toolbar: { show: false }, background: 'transparent', fontFamily: 'inherit', animations: { enabled: false }, zoom: { enabled: false } },
-        colors: TRK_LINE_COLORS,
-        stroke: { width: [2.2, 1.4, 1.4, 1.4, 1.8], curve: 'straight', dashArray: [0, 0, 0, 0, 5] },
-        theme: { mode: t.mode },
-        legend: { show: false },
-        dataLabels: { enabled: false },
-        xaxis: { categories: view.map(r => r.date), tickAmount: 6, labels: { style: { colors: t.text3 }, rotate: 0, formatter: v => (typeof v === 'string' ? v.slice(5).replace('-', '.') : v) }, tooltip: { enabled: false } },
-        yaxis: { opposite: true, min: axisMin, max: axisMax, labels: { formatter: v => (v == null ? '' : fmtNum(v, dec)), style: { colors: t.text3 } } },
-        grid: { borderColor: t.line, strokeDashArray: 4 },
-        annotations: {
-          yaxis: [...vpBands, ...shown.map(l => ({
-            y: l.price, borderColor: levelColor(l), strokeDashArray: 3,
-            label: { text: `${LEVEL_TYPES[l.type]} ${fmtNum(l.price, dec)}`, position: 'left', textAnchor: 'start', style: { color: '#fff', background: levelColor(l), fontSize: '10px' } },
-          }))],
-        },
-        tooltip: { theme: t.mode, shared: true, y: { formatter: v => (v == null ? '–' : fmtNum(v, dec)) } },
-      })} />
+      <div className="trk-readout">
+        <span className="trk-ro-date">{bar.date.replace(/-/g, '.')}{effTf === 'week' ? ' 주' : ''}</span>
+        <b className="trk-ro-close">{fmtNum(bar.close, dec)}</b>
+        {chgDiff != null && (
+          <span className="trk-ro-chg" style={{ color: chgDiff === 0 ? 'var(--text-3)' : up ? colors.up : colors.down }}>
+            {isRate
+              ? `${chgDiff >= 0 ? '+' : ''}${Math.round(chgDiff * 100)}bp`
+              : `${chgDiff >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(chgDiff), dec)} (${fmtPct(chgPct)})`}
+          </span>
+        )}
+        {hasOhlc && bar.open != null && (
+          <span className="trk-ro-ohlc">
+            시 {fmtNum(bar.open, dec)} · 고 {fmtNum(bar.high, dec)} · 저 {fmtNum(bar.low, dec)} · 종 {fmtNum(bar.close, dec)}
+          </span>
+        )}
+        {hiddenLevels.length > 0 && (
+          <span className="trk-ro-hidden" title={hiddenLevels.map(l => `${LEVEL_TYPES[l.type]} ${fmtNum(l.price, dec)}`).join(', ')}>
+            범위 밖 기준선 {hiddenLevels.length}개
+          </span>
+        )}
+      </div>
+      <div className="trk-ma-pills">
+        {maDefs.map(m => {
+          const val = bar[m.key];
+          const gap = val != null && bar.close != null
+            ? (isRate ? `${bar.close - val >= 0 ? '+' : ''}${Math.round((bar.close - val) * 100)}bp`
+              : fmtPct(((bar.close - val) / Math.abs(val || 1)) * 100, 1))
+            : null;
+          const on = !!maOn[m.key];
+          return (
+            <button key={m.key} type="button" className={`trk-ma-pill ${on ? '' : 'off'}`} onClick={() => toggleMa(m.key)}
+                    title={on ? `${m.label}선 숨기기` : `${m.label}선 표시`}>
+              <span className={`trk-ma-swatch ${m.dash ? 'dashed' : ''}`} style={{ borderColor: m.color }}></span>
+              <span>{m.label}</span>
+              {val != null && <b>{fmtNum(val, dec)}</b>}
+              {gap != null && <small style={{ color: bar.close >= val ? colors.up : colors.down }}>{gap}</small>}
+            </button>
+          );
+        })}
+      </div>
+      <TrackerSvgChart
+        id={id} view={view} levels={levels} vp={vp} effMode={effMode} activeMas={activeMas}
+        dec={dec} height={height} tf={effTf} range={effRange} colors={colors}
+        hoverIdx={hoverIdx} onHover={setHoverIdx}
+      />
     </div>
   );
 }

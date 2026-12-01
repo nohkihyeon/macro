@@ -54,13 +54,15 @@ test('analyze: 상승 추세면 정배열 · 모든 선 위 · 20주선 계산',
   const values = Array.from({ length: 160 }, (_, i) => 100 + i);
   const t = T.analyze(rowsOf(values));
   assert.equal(t.alignment, 'bull');
-  assert.equal(t.above_count, 4);
-  assert.equal(t.line_count, 4);
+  assert.equal(t.above_count, 5);
+  assert.equal(t.line_count, 5);
+  assert.ok(t.ma.ma120.value > 0);
   assert.ok(t.ma.ma20w.value > 0);
   assert.equal(t.ma.ma5.value, 257);
   assert.equal(t.ohlc, false);
-  assert.equal(t.series.length, 130);
+  assert.equal(t.series.length, 160);
   assert.ok(t.series[t.series.length - 1].ma20w != null);
+  assert.ok(t.weekly_series.length > 0);
 });
 
 test('volumeProfile: 거래량이 몰린 가격대가 최다 구간(poc)', () => {

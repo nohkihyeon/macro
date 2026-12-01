@@ -119,3 +119,54 @@ test('신용잔고·고객예탁금 · 자동완성 · TradingView', async () =>
   assert.ok(vki.price > 0);
   assert.equal(vki.delayed, 20);
 });
+
+test('TradingView WebSocket 및 스캐너 429 → HTML 폴백', async () => {
+  const frame = obj => {
+    const s = JSON.stringify(obj);
+    return `~m~${s.length}~m~${s}`;
+  };
+  class MockWs {
+    constructor() {
+      this.sent = [];
+      setImmediate(() => this.onopen && this.onopen());
+    }
+    send(msg) {
+      this.sent.push(msg);
+      if (msg.includes('quote_add_symbols')) {
+        const hb = '~h~1';
+        const qsd = frame({ m: 'qsd', p: ['s1', { n: 'KRX:VKI1!', s: 'ok', v: { lp: 49.65, ch: -3.4, chp: -6.41, update_mode: 'delayed_streaming_1200' } }] });
+        const done = frame({ m: 'quote_completed', p: ['s1', 'KRX:VKI1!'] });
+        this.onmessage && this.onmessage({ data: `~m~${hb.length}~m~${hb}${qsd}${done}` });
+      }
+    }
+    close() {}
+  }
+
+  const httpWs = new HttpClient({ fetch: fixtureFetch(), retries: 0 });
+  const wsQuote = await others.tvWsQuote(httpWs, 'KRX:VKI1!', { WebSocketImpl: MockWs });
+  assert.deepEqual(wsQuote, { price: 49.65, change: -3.4, change_percent: -6.41, delayed: 20 });
+  assert.equal(httpWs.source('data.tradingview.com').lastSuccess != null, true);
+
+  class FailingWs {
+    constructor() { setImmediate(() => this.onerror && this.onerror()); }
+    close() {}
+  }
+  const httpFallbackScanner = new HttpClient({ fetch: fixtureFetch(), retries: 0 });
+  const fromScanner = await others.tvQuote(httpFallbackScanner, 'KRX:VKI1!', { WebSocket: FailingWs });
+  assert.ok(fromScanner.price > 0);
+  assert.equal(fromScanner.delayed, 20);
+
+  const { response } = require('./helpers');
+  const httpHtml = new HttpClient({
+    retries: 0,
+    fetch: fixtureFetch(url => {
+      if (url.includes('scanner.tradingview.com')) return response(429, '');
+      if (url.includes('www.tradingview.com/symbols/KRX-VKI1!')) {
+        return response(200, '{"name":"daily_bar_close","source":"django_model","value":49.65}');
+      }
+      return null;
+    }),
+  });
+  const fromHtml = await others.tvQuote(httpHtml, 'KRX:VKI1!', { WebSocket: FailingWs });
+  assert.deepEqual(fromHtml, { price: 49.65, change: null, change_percent: null, delayed: 20 });
+});

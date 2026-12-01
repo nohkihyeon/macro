@@ -146,7 +146,7 @@ const INDICATORS = [
   { id: 'tracker-brief', cat: 'tracker', name: '오늘의 체크포인트', alias: '지표추적 브리핑', kind: 'tracker-brief',
     sub: '최근 이평선 돌파·이탈, 기준선 2% 이내 근접, 주봉 꼬리를 중요도 순으로' },
   { id: 'tracker-chart', cat: 'tracker', name: '이평선 · 기준선 차트', alias: '지표추적 차트', kind: 'tracker-chart', span: 2,
-    sub: '종가 + 5·20·60일선 + 20주선(점선) + 내가 정한 지지·저항선' },
+    sub: '일봉·주봉 캔들 + 5·20·60·120일·20주선(개별 토글) + 우측 매물대 + 지지·저항 기준선' },
   { id: 'tracker-levels', cat: 'tracker', name: '지지·저항 기준선', alias: '지표추적 기준선 알림', kind: 'tracker-levels',
     sub: '가격을 넣어 두면 실시간 시세가 넘나들 때 알림 · 추적 대상 추가/삭제' },
 ];

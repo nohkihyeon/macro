@@ -357,6 +357,26 @@ async function investorFlows(http, market, pages = 1, pageSize = FLOWS_PAGE_SIZE
   return [...byDate.keys()].sort().map(d => byDate.get(d));
 }
 
+// 종목별 투자자 일별 매매 동향 (최근 60거래일이 한도). 순매수는 주 단위라 종가를 곱해 억원으로 환산한다.
+// 오래된 → 최신 [{date, close, volume, foreign, individual, institution, hold_ratio}]
+async function stockInvestorTrend(http, code, days = 60) {
+  const data = await http.getJson(`${MOBILE}/api/stock/${encodeURIComponent(code)}/trend`, { params: { pageSize: Math.min(60, days) } });
+  const eokOf = (shares, close) => (shares == null || close == null ? null : +((shares * close) / 1e8).toFixed(1));
+  const rows = [];
+  for (const r of Array.isArray(data) ? data : []) {
+    const close = num(r.closePrice);
+    if (!r.bizdate || close == null) continue;
+    rows.push({
+      date: ymd(r.bizdate), close, volume: num(r.accumulatedTradingVolume),
+      foreign: eokOf(num(r.foreignerPureBuyQuant), close),
+      individual: eokOf(num(r.individualPureBuyQuant), close),
+      institution: eokOf(num(r.organPureBuyQuant), close),
+      hold_ratio: num(String(r.foreignerHoldRatio || '').replace('%', '')),
+    });
+  }
+  return rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
 async function depositTrend(http, pages = 1, pageSize = DEPOSIT_PAGE_SIZE) {
   const results = await Promise.all(Array.from({ length: pages }, (_, n) =>
     http.getJson(`${STOCK}/api/domestic/market/trendDeposit`, {
@@ -380,6 +400,6 @@ module.exports = {
   num, signed, ymd, pollingQuote, marketindexRow, flowRow,
   domesticIndices, worldIndices, stockQuotes, majors, marketindexLatest, marketindexHistory, fxBankRates,
   indexIntegration, topMarketCap, topTradingValue, highLowCounts, industries, themes, stockIndustry,
-  searchStocks, chartHistory, intradayMinutes, investorFlows, depositTrend,
+  searchStocks, chartHistory, intradayMinutes, investorFlows, depositTrend, stockInvestorTrend,
   MARKETINDEX_PAGE_SIZE, FLOWS_PAGE_SIZE, DEPOSIT_PAGE_SIZE,
 };

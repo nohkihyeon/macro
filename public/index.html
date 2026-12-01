@@ -454,7 +454,22 @@
   .trk-tag.type-support { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
   .trk-tag.type-resistance { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); }
   .trk-point { grid-template-columns: 10px 86px 1fr; }
-  .trk-tools { justify-content: flex-start; }
+  .trk-tools { justify-content: flex-start; gap: 6px; margin-bottom: 8px; }
+  .trk-readout { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; margin-bottom: 6px; padding: 2px 2px; }
+  .trk-ro-date { font-size: 11.5px; color: var(--text-3); font-weight: 600; }
+  .trk-ro-close { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; }
+  .trk-ro-chg { font-size: 12px; font-weight: 700; }
+  .trk-ro-ohlc { font-size: 11.5px; color: var(--text-3); margin-left: auto; }
+  .trk-ro-hidden { font-size: 11px; font-weight: 600; color: var(--text-3); background: var(--hover); padding: 2px 7px; border-radius: 999px; cursor: help; }
+  .trk-ma-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .trk-ma-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 8px; background: var(--hover); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--text-2); transition: opacity .15s, background .15s; }
+  .trk-ma-pill:hover { background: var(--line); }
+  .trk-ma-pill b { font-weight: 700; color: var(--text); }
+  .trk-ma-pill small { font-size: 11px; font-weight: 700; }
+  .trk-ma-pill.off { opacity: .42; }
+  .trk-ma-swatch { width: 12px; height: 0; border-top: 2px solid currentColor; display: inline-block; }
+  .trk-ma-swatch.dashed { border-top-style: dashed; }
+  .trk-svg-wrap { position: relative; user-select: none; touch-action: pan-y; font-variant-numeric: tabular-nums; }
   .trk-select, .trk-form select, .trk-form input, .trk-add select { min-width: 0; background: var(--hover); border: 1px solid transparent; border-radius: 9px; padding: 7px 8px; font-size: 13px; color: var(--text); outline: none; }
   .trk-levels { display: flex; flex-direction: column; gap: 12px; }
   .trk-form { display: grid; grid-template-columns: 1.2fr .8fr 1fr 1.3fr auto; gap: 6px; }
@@ -517,6 +532,7 @@
     .trk-level { grid-template-columns: 1fr 38px auto 26px 22px; }
     .trk-level-st, .trk-level-note { grid-column: 1 / -3; }
     .trk-add { grid-template-columns: 1fr; }
+    .trk-ro-ohlc { margin-left: 0; flex-basis: 100%; }
   }
 </style>
 </head>

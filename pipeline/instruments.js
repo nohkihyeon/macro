@@ -63,6 +63,8 @@ const INSTRUMENTS = [
   inst('us5y', '미국채 5년', 'rates', 'mi', 'US5YT=RR', { unit: 'pct', dec: 3, history: mi('bond', 'US5YT=RR') }),
   inst('us10y', '미국채 10년', 'rates', 'majors', 'US10YT=RR', { unit: 'pct', dec: 3, history: mi('bond', 'US10YT=RR'), krImpact: -1, yahoo: '^TNX', note: '상승 = 성장주 밸류에이션 부담' }),
   inst('us30y', '미국채 30년', 'rates', 'mi', 'US30YT=RR', { unit: 'pct', dec: 3, history: mi('bond', 'US30YT=RR') }),
+  inst('jp10y', '일본 국채 10년', 'rates', 'mi', 'JP10YT=RR', { unit: 'pct', dec: 3, history: mi('bond', 'JP10YT=RR'), note: '엔 캐리 트레이드 · 일본 금리 상승 경계' }),
+  inst('jp30y', '일본 국채 30년', 'rates', 'mi', 'JP30YT=RR', { unit: 'pct', dec: 3, history: mi('bond', 'JP30YT=RR'), note: '초장기 금리 급등 = 글로벌 채권 불안' }),
 
   // ── 원자재 ──
   inst('wti', 'WTI 원유', 'commodities', 'majors', 'CLcv1', { unit: 'usd', history: mi('energy', 'CLcv1'), yahoo: 'CL=F', note: '물가·정유/화학 업종' }),
@@ -103,7 +105,7 @@ const GROUP_ORDER = {
   global: ['spx', 'ixic', 'ndx', 'sox', 'dji', 'n225', 'ssec', 'hsi', 'dax', 'sensex'],
   volatility: ['vix', 'vkospi'],
   fx: ['usdkrw', 'dxy', 'usdjpy', 'jpykrw', 'eurkrw', 'cnykrw'],
-  rates: ['baserate', 'fedrate', 'policy-gap', 'callrate', 'cd91', 'ktb3', 'ktb10', 'kr-term', 'us2y', 'us10y', 'us-term', 'uskr10y'],
+  rates: ['baserate', 'fedrate', 'policy-gap', 'callrate', 'cd91', 'ktb3', 'ktb10', 'kr-term', 'us2y', 'us10y', 'us-term', 'uskr10y', 'jp10y', 'jp30y'],
   commodities: ['wti', 'brent', 'natgas', 'gold', 'silver', 'copper', 'bdi'],
 };
 
@@ -118,6 +120,12 @@ const YAHOO_EXTRA = {
   orcl: { name: '오라클', ticker: 'ORCL', unit: 'usd', dec: 2 },
   nvda: { name: '엔비디아', ticker: 'NVDA', unit: 'usd', dec: 2 },
   softbank: { name: '소프트뱅크그룹', ticker: '9984.T', unit: 'jpy', dec: 0 },
+  crwv: { name: '코어위브', ticker: 'CRWV', unit: 'usd', dec: 2 },
+  nbis: { name: '네비우스', ticker: 'NBIS', unit: 'usd', dec: 2 },
+  mu: { name: '마이크론', ticker: 'MU', unit: 'usd', dec: 2 },
+  sndk: { name: '샌디스크', ticker: 'SNDK', unit: 'usd', dec: 2 },
+  amd: { name: 'AMD', ticker: 'AMD', unit: 'usd', dec: 2 },
+  nqf: { name: '나스닥100 선물', ticker: 'NQ=F', unit: 'index', dec: 2 },
 };
 
 // 예전 API(/api/quotes, /api/series) id 호환
