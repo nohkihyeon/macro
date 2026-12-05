@@ -138,6 +138,11 @@ const INDICATORS = [
   { id: 'signals',     cat: 'macro', name: '위험 신호', kind: 'signals' },
   { id: 'summary',     cat: 'macro', name: '시장 요약', kind: 'summary' },
   { id: 'correlation', cat: 'macro', name: 'KOSPI 상관·베타', alias: '상관관계 민감도', kind: 'correlation' },
+  // 일목차트 (일목균형표 중심 기술적 분석 스튜디오)
+  { id: 'ichimoku-studio', cat: 'ichimoku', name: '일목균형표 · 기술적 분석 차트',
+    alias: '일목균형표 전환선 기준선 후행스팬 구름대 볼린저밴드 이평선 MACD RSI 캔들',
+    kind: 'ichimoku-studio', span: 2,
+    sub: '전환선·기준선·선행 구름대(+26)·후행스팬(-26) + 볼린저밴드·이동평균·MACD·RSI 옵션' },
   // 관심
   { id: 'watchlist', cat: 'watch', name: '관심종목', alias: '종목 검색', kind: 'watchlist' },
   // 지표추적 (알상무 지표추적자 방식: 이동평균선 + 지지·저항 기준선)
@@ -501,12 +506,32 @@ function useTick(seconds) {
 }
 
 // ── 실시간 병합 ───────────────────────────────────────────────────────────────
-// 일별 히스토리 끝에 실시간 시세를 붙인다 (같은 거래일이면 교체)
+// 일별 히스토리 끝에 실시간 시세를 붙인다 (같은 거래일이면 교체, OHLC 보존)
 function mergeLiveRows(rows, q) {
   if (!rows || !rows.length || !q || q.price == null || !q.day) return rows;
   const last = rows[rows.length - 1];
-  if (q.day === last.date) return last.close === q.price ? rows : [...rows.slice(0, -1), { ...last, close: q.price }];
-  if (q.day > last.date) return [...rows, { date: q.day, close: q.price }];
+  const hi = (a, b) => (a != null && b != null ? Math.max(a, b) : (a ?? b));
+  const lo = (a, b) => (a != null && b != null ? Math.min(a, b) : (a ?? b));
+  if (q.day === last.date) {
+    const nextHigh = last.high != null || q.high != null ? hi(last.high, hi(q.high, q.price)) : undefined;
+    const nextLow = last.low != null || q.low != null ? lo(last.low, lo(q.low, q.price)) : undefined;
+    if (last.close === q.price && last.high === nextHigh && last.low === nextLow) return rows;
+    const next = { ...last, close: q.price };
+    if (nextHigh != null) next.high = nextHigh;
+    if (nextLow != null) next.low = nextLow;
+    if (next.open == null && q.open != null) next.open = q.open;
+    return [...rows.slice(0, -1), next];
+  }
+  if (q.day > last.date) {
+    const next = { date: q.day, close: q.price };
+    if (q.open != null || last.open != null) {
+      const o = q.open ?? last.close ?? q.price;
+      next.open = o;
+      next.high = hi(q.high, Math.max(o, q.price));
+      next.low = lo(q.low, Math.min(o, q.price));
+    }
+    return [...rows, next];
+  }
   return rows;
 }
 

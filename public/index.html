@@ -58,7 +58,7 @@
   .brand-name { font-weight: 800; font-size: 17px; letter-spacing: -0.3px; white-space: nowrap; }
   .tabs { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { padding: 8px 12px; border-radius: 10px; font-size: 15px; font-weight: 600;
+  .tab { padding: 7px 10px; border-radius: 10px; font-size: 14px; font-weight: 600;
     color: var(--text-3); white-space: nowrap; transition: color .15s, background .15s; }
   .tab:hover { background: var(--hover); color: var(--text-2); }
   .tab.active { color: var(--text); background: var(--hover); }
@@ -501,6 +501,126 @@
   .trk-add .watch-search { position: relative; }
   .trk-add .watch-search input { width: 100%; }
 
+  /* ── 일목차트 스튜디오 ── */
+  .ichi-studio { display: flex; flex-direction: column; gap: 12px; }
+  .ichi-picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .ichi-presets { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+  .ichi-chip { padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    background: var(--hover); color: var(--text-2); border: 1px solid transparent; transition: all .15s; white-space: nowrap; }
+  .ichi-chip:hover { color: var(--text); border-color: var(--line); }
+  .ichi-chip.active { background: var(--accent); color: #fff; }
+  .ichi-chip.watch { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .ichi-chip.watch.active { background: var(--accent); color: #fff; }
+  .ichi-picker-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ichi-select { height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 600; outline: none; }
+  .ichi-search-wrap { position: relative; }
+  .ichi-search-input { height: 32px; width: 190px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--hover); color: var(--text); font-size: 12.5px; outline: none; transition: border-color .15s, background .15s; }
+  .ichi-search-input:focus { border-color: var(--accent); background: var(--card); }
+  .ichi-search-list { position: absolute; right: 0; top: 36px; width: 240px; z-index: 20;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lift);
+    padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .ichi-search-item { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; text-align: left; }
+  .ichi-search-item:hover { background: var(--hover); }
+  .ichi-search-item em { font-style: normal; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  .ichi-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .ichi-tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ichi-divider { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+  .ichi-opt-btn { padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    background: var(--hover); color: var(--text-3); border: 1px solid transparent; transition: all .15s; white-space: nowrap; }
+  .ichi-opt-btn:hover { color: var(--text); }
+  .ichi-opt-btn.on { color: var(--text); background: color-mix(in srgb, var(--accent) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--accent); }
+  .ichi-opt-btn.primary.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .ichi-opt-btn.bb.on { background: color-mix(in srgb, #7C3AED 14%, transparent);
+    border-color: color-mix(in srgb, #7C3AED 36%, transparent); color: #7C3AED; }
+  :root[data-theme="dark"] .ichi-opt-btn.bb.on { color: #C4B5FD; }
+  .ichi-sub-pills { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px;
+    border-radius: 8px; background: var(--hover); }
+  .ichi-pill { padding: 3px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-3); transition: all .12s; }
+  .ichi-pill:hover { color: var(--text); }
+  .ichi-pill.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .ichi-params { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+    padding: 12px 14px; border-radius: 12px; background: var(--hover); border: 1px solid var(--line); }
+  .ichi-param-block { display: flex; flex-direction: column; gap: 7px; }
+  .ichi-param-title { font-size: 11.5px; font-weight: 800; color: var(--text-2); }
+  .ichi-param-inputs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ichi-param-inputs label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+  .ichi-param-inputs input { width: 54px; height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .ichi-param-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ichi-mini-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 7px;
+    font-size: 11.5px; font-weight: 700; background: var(--card); color: var(--text-2); border: 1px solid var(--line); }
+  .ichi-mini-btn:hover { border-color: var(--accent); color: var(--text); }
+  .ichi-mini-btn.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .ichi-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+  .ichi-hud { display: flex; flex-direction: column; gap: 5px; padding: 9px 12px;
+    border-radius: 12px; background: var(--hover); font-variant-numeric: tabular-nums; }
+  .ichi-hud-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; font-size: 12px; }
+  .ichi-hud-row.primary { font-size: 13px; }
+  .ichi-hud-name { font-weight: 800; color: var(--text); font-size: 14px; }
+  .ichi-hud-date { font-size: 12px; font-weight: 700; color: var(--text-3); }
+  .ichi-hud-ohlc { display: inline-flex; flex-wrap: wrap; gap: 8px; color: var(--text-3); }
+  .ichi-hud-ohlc b { color: var(--text); font-weight: 700; margin-left: 2px; }
+  .ichi-hud-ohlc em { font-style: normal; font-weight: 700; }
+  .ichi-hud-note { font-size: 11px; color: var(--text-3); padding: 2px 7px; border-radius: 999px; background: var(--card); }
+  .ichi-hud-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; color: var(--text-2); font-size: 11.5px; }
+  .ichi-hud-group strong { color: var(--text); font-weight: 800; }
+  .ichi-lg { display: inline-flex; align-items: center; gap: 4px; }
+  .ichi-lg.bold { font-weight: 800; color: var(--text); }
+  .ichi-lg i { width: 8px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  .ichi-chart-box { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+  .ichi-canvas-wrap { position: relative; width: 100%; user-select: none; }
+  .ichi-chart-hint { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+    padding: 7px 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-3); background: var(--hover); }
+
+  .ichi-diag { display: flex; flex-direction: column; gap: 10px; }
+  .ichi-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+    padding: 13px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--hover); }
+  .ichi-verdict.bull { border-color: color-mix(in srgb, var(--kr-up) 28%, var(--line));
+    background: color-mix(in srgb, var(--kr-up) 6%, var(--card)); }
+  .ichi-verdict.bear { border-color: color-mix(in srgb, var(--kr-down) 28%, var(--line));
+    background: color-mix(in srgb, var(--kr-down) 6%, var(--card)); }
+  .ichi-verdict-badge { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap;
+    background: var(--card); color: var(--text-2); border: 1px solid var(--line); }
+  .ichi-verdict.bull .ichi-verdict-badge { background: var(--kr-up); color: #fff; border-color: transparent; }
+  .ichi-verdict.bear .ichi-verdict-badge { background: var(--kr-down); color: #fff; border-color: transparent; }
+  .ichi-verdict-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px; }
+  .ichi-verdict-main strong { font-size: 15px; font-weight: 800; color: var(--text); }
+  .ichi-verdict-main span { font-size: 12.5px; color: var(--text-2); }
+  .ichi-verdict-extras { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ichi-extra-pill { display: flex; flex-direction: column; gap: 1px; padding: 6px 11px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--line); font-variant-numeric: tabular-nums; min-width: 96px; }
+  .ichi-extra-pill span { font-size: 10.5px; font-weight: 700; color: var(--text-3); }
+  .ichi-extra-pill b { font-size: 13.5px; font-weight: 800; color: var(--text); }
+  .ichi-extra-pill em { font-style: normal; font-size: 10.5px; color: var(--text-2); }
+
+  .ichi-diag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .ichi-diag-card { padding: 11px 13px; border-radius: 12px; background: var(--hover); border: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 4px; }
+  .ichi-diag-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 700; color: var(--text-3); }
+  .ichi-tone-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+  .ichi-tone-dot.bull { background: var(--kr-up); }
+  .ichi-tone-dot.bear { background: var(--kr-down); }
+  .ichi-tone-dot.neutral { background: var(--gauge-mid); }
+  .ichi-diag-label { font-size: 13px; font-weight: 800; color: var(--text); }
+  .ichi-diag-desc { font-size: 11.5px; color: var(--text-2); line-height: 1.45; font-variant-numeric: tabular-nums; }
+  @media (max-width: 980px) {
+    .ichi-diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ichi-params { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .ichi-diag-grid { grid-template-columns: 1fr; }
+    .ichi-search-input { width: 150px; }
+  }
+
   /* ── 반응형 ── */
   @media (max-width: 1100px) {
     .kpi-strip { grid-template-columns: repeat(3, 1fr); }
@@ -550,6 +670,7 @@
 <script type="text/babel" src="panels.jsx"></script>
 <script type="text/babel" src="dollar.jsx"></script>
 <script type="text/babel" src="tracker.jsx"></script>
+<script type="text/babel" src="ichimoku.jsx"></script>
 <script type="text/babel" src="widgets.jsx"></script>
 <script type="text/babel" src="app.jsx"></script>
 </body>

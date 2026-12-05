@@ -803,10 +803,12 @@ class Collector {
     const base = this._history(id);
     if (!inst || !inst.history || inst.history.type !== 'mi' || !['3y', '5y'].includes(range)) return base;
     const { category, code } = inst.history;
+    const ohlcCapable = category === 'metals' || category === 'energy' || category === 'exchangeWorld' || code === '.DXY';
+    const key = ohlcCapable ? `deep:ohlc:${id}` : `deep:${id}`;
     try {
-      const deep = await this.cache.get(`deep:${id}`, 12 * 3600,
+      const deep = await this.cache.get(key, 12 * 3600,
         () => naver.marketindexHistory(this.http, category, code, MI_DEEP_PAGES), { persist: true, swr: true });
-      return A.mergeRows(deep.value, base);
+      return A.mergeRows(base, deep.value);
     } catch (_) {
       return base;
     }

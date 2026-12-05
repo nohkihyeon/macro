@@ -12,6 +12,7 @@ const TABS = [
   { key: 'ratesfx',   label: '금리·환율' },
   { key: 'dollar',    label: '달러' },
   { key: 'commodity', label: '원자재' },
+  { key: 'ichimoku',  label: '일목차트' },
   { key: 'flow',      label: '수급·심리' },
   { key: 'macro',     label: '매크로' },
   { key: 'tracker',   label: '지표추적' },
@@ -28,6 +29,7 @@ const DEFAULT_WIDGETS = {
   flow:      ['flow-board', 'flow-foreign', 'flow-inst', 'flow-retail', 'flow-pension', 'credit', 'deposit', 'feargreed', 'vkospi', 'vix', 'flow-cum', 'foreign-kospi'],
   macro:     ['macroscore', 'signals', 'summary', 'correlation', 'yield-curve', 'uskr10y', 'us-term', 'feargreed'],
   tracker:   ['tracker', 'tracker-brief', 'tracker-chart', 'tracker-levels'],
+  ichimoku:  ['ichimoku-studio'],
   watch:     ['watchlist', 'movers', 'themes', 'breadth'],
 };
 

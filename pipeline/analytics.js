@@ -26,10 +26,13 @@ function mergePoint(rows, day, close) {
   return [...rows, { date: day, close }];
 }
 
-// 날짜 기준 병합 (새 값 우선)
+// 날짜 기준 병합 (새 값 우선, 기존 OHLC 필드 보존)
 function mergeRows(old, fresh) {
   const byDate = new Map(old.map(r => [r.date, r]));
-  for (const r of fresh) byDate.set(r.date, r);
+  for (const r of fresh) {
+    const prev = byDate.get(r.date);
+    byDate.set(r.date, prev ? { ...prev, ...r } : r);
+  }
   return [...byDate.keys()].sort().map(d => byDate.get(d));
 }
 

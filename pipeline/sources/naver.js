@@ -131,8 +131,14 @@ async function majors(http) {
 
 function marketindexRow(row) {
   const direction = row.fluctuationsType;
+  const open = num(row.openPrice);
+  const high = num(row.highPrice);
+  const low = num(row.lowPrice);
   return {
     date: ymd(row.localTradedAt),
+    ...(open != null ? { open } : {}),
+    ...(high != null ? { high } : {}),
+    ...(low != null ? { low } : {}),
     close: num(row.closePrice),
     change: signed(num(row.fluctuations), direction),
     change_percent: signed(num(row.fluctuationsRatio), direction),
@@ -172,13 +178,21 @@ async function fxBankRates(http, code = 'FX_USDKRW') {
   };
 }
 
-// 일별 종가 (오래된 → 최신). 페이지당 60일, 페이지들은 동시에 요청
+// 일별 종가/OHLC (오래된 → 최신). 페이지당 60일, 페이지들은 동시에 요청
 async function marketindexHistory(http, category, code, pages) {
   const results = await Promise.all(
     Array.from({ length: pages }, (_, i) => marketindexPage(http, category, code, i + 1)));
   const byDate = new Map();
-  for (const rows of results) for (const r of rows) if (!byDate.has(r.date)) byDate.set(r.date, r.close);
-  return [...byDate.keys()].sort().map(date => ({ date, close: byDate.get(date) }));
+  for (const rows of results) for (const r of rows) {
+    if (!byDate.has(r.date)) {
+      const pt = { date: r.date, close: r.close };
+      if (r.open != null) pt.open = r.open;
+      if (r.high != null) pt.high = r.high;
+      if (r.low != null) pt.low = r.low;
+      byDate.set(r.date, pt);
+    }
+  }
+  return [...byDate.keys()].sort().map(date => byDate.get(date));
 }
 
 // ── 3. 지수 종합 (수급 잠정·프로그램·등락 종목수·52주 고저) ────────────────────
